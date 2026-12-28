@@ -9,11 +9,11 @@ BASE_URL = "http://127.0.0.1:8000/visitors"
 
 cols =[
     "date", 
-    "heure", 
+    "hour", 
     "id_du_capteur", 
     "id_du_magasin" , 
-    "valeur", 
-    "unite"
+    "value", 
+    "unit"
 ]
 
 def is_date(value: str) -> bool:
@@ -37,11 +37,11 @@ def request_api_externe(session: requests.Session, date: date) -> list[dict]:
         row.append(
             {
                 "date": date.isoformat(),
-                "heure": hour,
+                "hour": hour,
                 "id_du_capteur": "CAP-VIS-01",
                 "id_du_magasin": "MAG-PARIS-01",
-                "valeur": data.get("visitors", data),
-                "unite": "Visiteurs",
+                "value": data.get("visitors", data),
+                "unit": "Visiteurs",
             }
         )
     return row
@@ -56,10 +56,10 @@ def inject_data_degrade(row: list[dict]) -> list[dict]:
     copie[0]["id_du_capteur"] = None
     # Following row : unit incoherent
     if len(copie) > 1:
-        copie[1]["unite"] = "POTATOES_FLYING"
+        copie[1]["unit"] = "POTATOES_FLYING"
     # Additional row : negative / aberrant value
     if len(copie) > 2:
-        copie[2]["valeur"] = -999
+        copie[2]["value"] = -999
     return copie
 
 def create_csv_per_month(row: list[dict], output_dir: Path=Path("data/raw")) -> list[Path]:
