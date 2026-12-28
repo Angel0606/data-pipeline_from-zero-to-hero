@@ -69,8 +69,28 @@ def main() -> None:
     project_root = Path(__file__).resolve().parents[1]
     output_path = project_root / "data" / "filtered" / "visitors_daily_metrics.parquet"
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path.exists():
+        existing_df = pd.read_parquet(output_path)
 
-    result_df.to_parquet(output_path, index=False)
+        for col in existing_df.columns.difference(result_df.columns):
+            result_df[col] = np.nan
+        for col in result_df.columns.difference(existing_df.columns):
+            existing_df[col] = np.nan
+        result_df = result_df[existing_df.columns]
+
+        # UPSERT : remove rows from existing_df that have the same date as in result_df
+        dates_in_run = set(result_df["date"].astype(str))
+        existing_df = existing_df[~existing_df["date"].astype(str).isin(dates_in_run)]
+
+        result_df = (
+            pd.concat([existing_df, result_df], ignore_index=True)
+            .sort_values(["date", "id_magasin", "id_capteur"])
+        )
+
+    tmp_path = output_path.with_suffix(".parquet.tmp")
+    result_df.to_parquet(tmp_path, index=False)
+    tmp_path.replace(output_path)
+    
     print(f"Export terminé : {output_path}")
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from collections import defaultdict
 import random as rd
 
-BASE_URL = "http://127.0.0.1:8000/visitors"
+BASE_URL = "https://data-pipeline-from-zero-to-hero-visitor.onrender.com/visitors"
 
 cols =[
     "date", 
@@ -24,10 +24,10 @@ def is_date(value: str) -> bool:
     except ValueError:
         return False
 
-def request_api_externe(session: requests.Session, date: date) -> list[dict]:
+def request_api_externe(session: requests.Session, date: date, max_hour: int = 23) -> list[dict]:
     """Call our API root /visitors for all hours of a given date."""
     row : list[dict] = []
-    for hour in range(24):
+    for hour in range(max_hour + 1):
         response = session.get(
             BASE_URL,
             params={"date": date, "hour": hour},
@@ -63,22 +63,42 @@ def inject_data_degrade(row: list[dict]) -> list[dict]:
         copie[2]["value"] = -999
     return copie
 
-def create_csv_per_month(row: list[dict], output_dir: Path=Path("data/raw")) -> list[Path]:
-    """Write one CSV per month in data/raw."""
+def create_csv_per_month(row: list[dict], output_dir: Path = Path("data/raw")) -> list[Path]:
+    """Write one CSV per month in data/raw, merging with existing files."""
     output_dir.mkdir(parents=True, exist_ok=True)
     per_month: dict[str, list[dict]] = defaultdict(list)
 
-    for row in row:
-        month = str(row["date"])[:7]  # "YYYY-MM"
-        per_month[month].append(row)
+    for r in row:
+        month = str(r["date"])[:7]  # "YYYY-MM"
+        per_month[month].append(r)
 
     files_written: list[Path] = []
     for month, rows in sorted(per_month.items()):
         pathname = output_dir / f"{month}.csv"
+        merged = list(rows)
+        if pathname.exists():
+            with pathname.open("r", newline="", encoding="utf-8") as f:
+                merged = list(csv.DictReader(f)) + merged
+
+        seen: set[tuple] = set()
+        deduped: list[dict] = []
+        for r in merged:
+            key = (
+                str(r.get("date", "")),
+                str(r.get("hour", "")),
+                str(r.get("id_capteur", "")),
+                str(r.get("id_magasin", "")),
+                str(r.get("value", "")),
+                str(r.get("unit", "")),
+            )
+            if key not in seen:
+                seen.add(key)
+                deduped.append({k: r.get(k, "") for k in cols})
+
         with pathname.open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=cols)
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows(deduped)
         files_written.append(pathname)
 
     return files_written
@@ -89,7 +109,8 @@ def main()->None:
     if not is_date(sys.argv[1]):
         print("Dates must be in YYYY-MM-DD format.")
         sys.exit(1)
-    today = date.today()
+    now = datetime.now()
+    today = now.date()
     if date.fromisoformat(sys.argv[1]) > today:
         print("Date cannot be in the future.")
         sys.exit(1)
@@ -99,7 +120,8 @@ def main()->None:
     all_rows: list[dict] = []
     with requests.Session() as session:
         for single_date in (start_date + timedelta(n) for n in range((end_date - start_date).days + 1)):
-            rows = request_api_externe(session, single_date)
+            max_hour = now.hour if single_date == today else 23
+            rows = request_api_externe(session, single_date, max_hour=max_hour)
             all_rows.extend(rows)
 
     # Inject degraded data for testing
