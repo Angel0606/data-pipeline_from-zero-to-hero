@@ -4,14 +4,15 @@ import sys
 import csv
 from pathlib import Path
 from collections import defaultdict
+import random as rd
 
 BASE_URL = "http://127.0.0.1:8000/visitors"
 
 cols =[
     "date", 
     "hour", 
-    "id_du_capteur", 
-    "id_du_magasin" , 
+    "id_capteur", 
+    "id_magasin" , 
     "value", 
     "unit"
 ]
@@ -38,8 +39,8 @@ def request_api_externe(session: requests.Session, date: date) -> list[dict]:
             {
                 "date": date.isoformat(),
                 "hour": hour,
-                "id_du_capteur": "CAP-VIS-01",
-                "id_du_magasin": "MAG-PARIS-01",
+                "id_capteur": f"CAP-VIS-{rd.randint(1, 5):02d}",
+                "id_magasin": f"MAG-PARIS-{rd.randint(1, 5):02d}",
                 "value": data.get("visitors", data),
                 "unit": "Visiteurs",
             }
@@ -53,7 +54,7 @@ def inject_data_degrade(row: list[dict]) -> list[dict]:
 
     copie = [dict(r) for r in row]
     # row 1 : sensor missing
-    copie[0]["id_du_capteur"] = None
+    copie[0]["id_capteur"] = None
     # Following row : unit incoherent
     if len(copie) > 1:
         copie[1]["unit"] = "POTATOES_FLYING"

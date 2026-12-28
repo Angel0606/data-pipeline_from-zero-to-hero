@@ -1,6 +1,8 @@
-numpy
-fastapi
-uvicorn
-requests
 duckdb
+fastapi
+numpy
+plotly
 pyarrow
+requests
+streamlit
+uvicorn

@@ -26,19 +26,19 @@ def main() -> None:
     ).df()
 
     # Remove null/missing values
-    colonnes_obligatoires = ["date", "hour", "id_du_capteur", "id_du_magasin", "value", "unit"]
+    colonnes_obligatoires = ["date", "hour", "id_capteur", "id_magasin", "value", "unit"]
     df_clean = df.dropna(subset=colonnes_obligatoires).copy()
 
     # Remove impossible values
     df_clean = df_clean[df_clean["unit"].isin(VALID_UNITY)].copy()
     
     daily_df = (
-        df_clean.groupby(["date", "id_du_capteur", "id_du_magasin", "unit"], dropna=False, as_index=False)
+        df_clean.groupby(["date", "id_capteur", "id_magasin", "unit"], dropna=False, as_index=False)
         .agg(
             daily_traffic=("value", "sum"),
             nb_hours_read=("hour", "count"),
         )
-        .sort_values(["date", "id_du_magasin", "id_du_capteur"])
+        .sort_values(["date", "id_magasin", "id_capteur"])
     )
     result_df = con.execute(
         """
@@ -51,12 +51,12 @@ def main() -> None:
         SELECT
             *,
             AVG(daily_traffic) OVER (
-                PARTITION BY day_of_week, id_du_magasin, id_du_capteur
+                PARTITION BY day_of_week, id_magasin, id_capteur
                 ORDER BY date
                 ROWS BETWEEN 3 PRECEDING AND CURRENT ROW
             ) AS avg_daily_traffic_4d,
         FROM daily_with_dow
-        ORDER BY date, id_du_magasin, id_du_capteur
+        ORDER BY date, id_magasin, id_capteur
         """
     ).df()
 
