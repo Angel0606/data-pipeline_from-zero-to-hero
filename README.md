@@ -92,6 +92,16 @@ Extraction (`extract_visitors`): triggers a dedicated job/service (e.g., ECS/Far
 Transformation (`transform_visitors`): dispatches a separate compute engine (e.g., dbt, Spark/EMR, DuckDB on ephemeral workers, or a containerised batch job) reading from S3 raw/staging and publishing curated datasets back to S3 (`s3://<bucket>/curated/...` or a warehouse).
 State & isolation: metadata lives in a managed database (e.g., PostgreSQL), logs are shipped to S3/CloudWatch, and DAGs/dependencies are versioned and deployed via CI/CD rather than relying on local `PYTHONPATH` or host mounts.
 ---
+## 🔀 Flux du pipeline
+
+![Data pipeline flow Visitors Daily Metrics](./docs/data_pipeline.png)
+
+Le DAG Airflow **`visitors_daily_metrics_pipeline`** s'exécute toutes les heures (`0 * * * *`) et enchaîne deux tâches :
+
+1. **Extraction (`extract_visitors`)** : appelle `src/fetch_visitors.py` avec la date d'exécution Airflow (`{{ ds }}`), récupère les données horaires depuis l'API source, applique un filtre anti-futur et écrit les fichiers mensuels bruts dans `data/raw/*.csv`.
+2. **Transformation & Upsert (`transform_visitors`)** : exécute `src/read_raw_visitors.py`, lit les CSV via DuckDB, nettoie les valeurs nulles et agrège les volumes par jour, magasin et capteur. Il calcule ensuite la moyenne glissante sur 4 occurrences du même jour de la semaine (`avg_daily_traffic_4d`) ainsi que la variation (`pct_change`).
+3. **Export atomique (Parquet)** : fusionne les nouvelles dates avec l'historique existant sans écraser les autres jours (upsert idempotent), puis écrit le résultat dans `data/filtered/visitors_daily_metrics.parquet` via un fichier temporaire pour éviter toute corruption.
+---
 🐛 Dépannage rapide
 Symptôme	Cause probable	Solution
 `ModuleNotFoundError: No module named 'pandas'`	Paquets installés dans un autre Python que celui du worker Airflow	Lance `<PYTHON_BIN> -m pip install -r requirements.txt`
