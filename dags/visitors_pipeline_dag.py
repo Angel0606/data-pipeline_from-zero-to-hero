@@ -33,7 +33,7 @@ with DAG(
         task_id="transform_visitors",
         bash_command=(
             f"cd {PROJECT_ROOT} && "
-            f"PYTHONPATH={PROJECT_ROOT} {PYTHON_BIN} -m src.read_raw_visitors"
+            f"PYTHONPATH={PROJECT_ROOT} {PYTHON_BIN} -u -m src.read_raw_visitors 2>&1"
         ),
     )
 

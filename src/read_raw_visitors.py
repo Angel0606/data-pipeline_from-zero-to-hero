@@ -78,19 +78,20 @@ def main() -> None:
             existing_df[col] = np.nan
         result_df = result_df[existing_df.columns]
 
-        # UPSERT : remove rows from existing_df that have the same date as in result_df
-        dates_in_run = set(result_df["date"].astype(str))
-        existing_df = existing_df[~existing_df["date"].astype(str).isin(dates_in_run)]
+        # UPSERT on date YYYY-MM-DD
+        existing_dates = pd.to_datetime(existing_df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+        run_dates = set(pd.to_datetime(result_df["date"], errors="coerce").dt.strftime("%Y-%m-%d").dropna())
+        existing_df = existing_df[~existing_dates.isin(run_dates)]
 
         result_df = (
             pd.concat([existing_df, result_df], ignore_index=True)
             .sort_values(["date", "id_magasin", "id_capteur"])
         )
 
-    tmp_path = output_path.with_suffix(".parquet.tmp")
-    result_df.to_parquet(tmp_path, index=False)
-    tmp_path.replace(output_path)
-    
+        tmp_path = output_path.parent / f".{output_path.name}.tmp"
+        result_df.to_parquet(tmp_path, index=False)
+        tmp_path.replace(output_path)
+
     print(f"Export terminé : {output_path}")
 
 

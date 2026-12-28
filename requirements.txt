@@ -2,6 +2,7 @@ airflow
 duckdb
 fastapi
 numpy
+pandas
 plotly
 pyarrow
 requests
