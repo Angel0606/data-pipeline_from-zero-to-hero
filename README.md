@@ -1,80 +1,80 @@
 # 📊 Visitors Daily Metrics Pipeline
 
-Pipeline de données *end-to-end* orchestré avec **Apache Airflow**, utilisant **Python**, **DuckDB** et **Pandas** pour extraire, nettoyer, agréger et historiser des métriques journalières de fréquentation au format **Parquet**.
+End-to-end data pipeline orchestrated with **Apache Airflow**, using **Python**, **DuckDB**, and **Pandas** to extract, clean, aggregate, and store daily visitor metrics in **Parquet** format.
 
 ---
 
-## ✨ Fonctionnalités
+## ✨ Features
 
-- **Extraction incrémentale & anti-futur** (`src/fetch_visitors.py`) : récupération des données par date (`YYYY-MM-DD`) en filtrant les horodatages futurs.
-- **Transformation performante** (`src/read_raw_visitors.py`) : lecture multi-fichiers CSV via DuckDB, nettoyage des valeurs nulles/invalides, agrégation journalière par magasin et capteur.
-- **Métriques analytiques** : calcul de la moyenne glissante sur 4 occurrences du même jour de la semaine (`avg_daily_traffic_4d`) et de la variation en pourcentage (`pct_change`).
-- **Chargement idempotent (Upsert Parquet)** : mise à jour ciblée par date sans écraser l'historique existant, avec écriture atomique via fichier temporaire.
-- **Orchestration Airflow** (`dags/visitors_pipeline_dag.py`) : exécution horaire automatisée (`extract_visitors >> transform_visitors`).
-
----
-
-## 🔀 Flux du pipeline
-
-![Schéma du flux du pipeline Visitors Daily Metrics](./docs/data_pipeline.png)
-
-Le DAG Airflow **`visitors_daily_metrics_pipeline`** s'exécute toutes les heures (`0 * * * *`) et enchaîne les étapes suivantes :
-
-1. **Extraction (`extract_visitors`)** : appelle `src/fetch_visitors.py` avec la date d'exécution Airflow (`{{ ds }}`), récupère les données horaires depuis l'API source, applique un filtre anti-futur et écrit les fichiers mensuels bruts dans `data/raw/*.csv`.
-2. **Transformation & Upsert (`transform_visitors`)** : exécute `src/read_raw_visitors.py`, lit les CSV via DuckDB, nettoie les valeurs nulles et agrège les volumes par jour, magasin et capteur. Il calcule ensuite la moyenne glissante sur 4 occurrences du même jour de la semaine (`avg_daily_traffic_4d`) ainsi que la variation (`pct_change`).
-3. **Export atomique (Parquet)** : fusionne les nouvelles dates avec l'historique existant sans écraser les autres jours (upsert idempotent), puis écrit le résultat dans `data/filtered/visitors_daily_metrics.parquet` via un fichier temporaire pour éviter toute corruption.
+- **Incremental & anti-future extraction** (`src/fetch_visitors.py`): fetches data by date (`YYYY-MM-DD`) while filtering out future timestamps.
+- **High-performance transformation** (`src/read_raw_visitors.py`): multi-file CSV ingestion via DuckDB, null/invalid record cleaning, and daily aggregation by store and sensor.
+- **Analytical metrics**: computes a 4-occurrence rolling average for the same day of the week (`avg_daily_traffic_4d`) and percentage change (`pct_change`).
+- **Idempotent loading (Parquet upsert)**: targeted date-level updates without overwriting historical data, using atomic writes via a temporary file.
+- **Airflow orchestration** (`dags/visitors_pipeline_dag.py`): automated hourly execution (`extract_visitors >> transform_visitors`).
 
 ---
 
-## 🗂️ Structure du projet
+## 🔀 Pipeline Flow
+
+![Visitors Daily Metrics pipeline flow diagram](./docs/data_pipeline.png)
+
+The **`visitors_daily_metrics_pipeline`** Airflow DAG runs hourly (`0 * * * *`) and executes the following stages:
+
+1. **Extraction (`extract_visitors`)**: invokes `src/fetch_visitors.py` with the Airflow execution date (`{{ ds }}`), pulls hourly records from the source API, applies an anti-future filter, and writes monthly raw files to `data/raw/*.csv`.
+2. **Transformation & Upsert (`transform_visitors`)**: runs `src/read_raw_visitors.py`, reads CSVs with DuckDB, cleans nulls, and aggregates traffic by day, store, and sensor. It then calculates the 4-occurrence same-weekday rolling average (`avg_daily_traffic_4d`) and percentage change (`pct_change`).
+3. **Atomic Export (Parquet)**: merges new dates with existing history without clobbering other days (idempotent upsert), then writes `data/filtered/visitors_daily_metrics.parquet` via a temporary file to prevent corruption.
+
+---
+
+## 🗂️ Project Structure
 
 ```text
 data-pipeline_from-zero-to-hero/
 ├── dags/
-│   └── visitors_pipeline_dag.py   # DAG Airflow (extract >> transform)
+│   └── visitors_pipeline_dag.py   # Airflow DAG (extract >> transform)
 ├── src/
-│   ├── fetch_visitors.py          # Extraction des données brutes (CSV)
-│   └── read_raw_visitors.py       # Nettoyage, agrégation DuckDB & upsert Parquet
+│   ├── fetch_visitors.py          # Raw data extraction (CSV)
+│   └── read_raw_visitors.py       # Cleaning, DuckDB aggregation & Parquet upsert
 ├── docs/
-│   └── data_pipeline.png          # Schéma du flux du pipeline
-├── data/                          # Ignoré par Git (.gitignore)
-│   ├── raw/                       # Fichiers CSV bruts mensuels
-│   └── filtered/                  # Sortie Parquet (visitors_daily_metrics.parquet)
-├── requirements.txt               # Dépendances Python du pipeline
+│   └── data_pipeline.png          # Pipeline flow diagram
+├── data/                          # Ignored by Git (.gitignore)
+│   ├── raw/                       # Monthly raw CSV files
+│   └── filtered/                  # Parquet output (visitors_daily_metrics.parquet)
+├── requirements.txt               # Python dependencies for the pipeline
 └── README.md
 ```
 
 ---
 
-## 🛠️ Prérequis & Installation
+## 🛠️ Prerequisites & Installation
 
-### Prérequis
+### Prerequisites
 
-- **Python 3.10+** (testé avec Python 3.13)
-- **Apache Airflow** (dans un environnement virtuel dédié recommandé)
+- **Python 3.10+** (tested with Python 3.13)
+- **Apache Airflow** (dedicated virtual environment recommended)
 - **WSL2 / Linux / macOS**
 
-### Installation des dépendances
+### Installing Dependencies
 
-Clone le dépôt puis installe les paquets dans l'environnement Python **utilisé par ton worker Airflow** :
+Clone the repository and install packages into the Python environment **used by your Airflow worker**:
 
 ```bash
 git clone git@github.com:Angel0606/data-pipeline_from-zero-to-hero.git
 cd data-pipeline_from-zero-to-hero
 
-# Installation standard avec pip
+# Standard installation with pip
 python -m pip install -r requirements.txt
 ```
 
-Si Airflow tourne dans un environnement virtuel dédié (recommandé) :
+If Airflow runs inside a dedicated virtual environment (recommended):
 
 ```bash
-/chemin/vers/ton/venv_airflow/bin/python -m pip install -r requirements.txt
+/path/to/your/venv_airflow/bin/python -m pip install -r requirements.txt
 ```
 
-*(Optionnel — avec `uv` : `uv pip install --python /chemin/vers/ton/venv_airflow/bin/python -r requirements.txt`.)*
+*(Optional — with `uv`: `uv pip install --python /path/to/your/venv_airflow/bin/python -r requirements.txt`.)*
 
-Contenu attendu de `requirements.txt` :
+Expected `requirements.txt` contents:
 
 ```text
 pandas
@@ -86,11 +86,11 @@ requests
 
 ---
 
-## ⚙️ Configuration Airflow
+## ⚙️ Airflow Configuration
 
-Dans `dags/visitors_pipeline_dag.py`, vérifie que `PYTHON_BIN` pointe bien vers l'interpréteur Python qui contient tes dépendances (ex. ton venv Airflow) et non un `python3` système vide.
+In `dags/visitors_pipeline_dag.py`, make sure `PYTHON_BIN` points to the Python interpreter that has your project dependencies installed (e.g., your Airflow venv) rather than an empty system `python3`.
 
-Exemple portable (recommandé) :
+Portable example (recommended):
 
 ```python
 import os
@@ -101,69 +101,69 @@ PYTHON_BIN = os.getenv("PIPELINE_PYTHON_BIN", sys.executable)
 
 ---
 
-## ▶️ Utilisation
+## ▶️ Usage
 
-### 1. Exécution manuelle (CLI)
+### 1. Manual Execution (CLI)
 
-Pour tester chaque étape hors Airflow :
+To test each stage outside Airflow:
 
 ```bash
-# Extraction pour une date donnée
+# Extract data for a given date
 PYTHONPATH=. python -m src.fetch_visitors 2026-12-28
 
-# Transformation & upsert Parquet
+# Transform & upsert Parquet
 PYTHONPATH=. python -m src.read_raw_visitors
 ```
 
-Le fichier final est généré ici : `data/filtered/visitors_daily_metrics.parquet`.
+The output file is written to: `data/filtered/visitors_daily_metrics.parquet`.
 
-### 2. Exécution via Airflow
+### 2. Execution via Airflow
 
-1. Assure-toi que le dossier `dags/` est bien référencé dans ton `AIRFLOW_HOME` (ou via un lien symbolique dans `~/airflow/dags/`).
-2. Active le DAG **`visitors_daily_metrics_pipeline`** dans l'interface web Airflow.
-3. Lance un run manuel ou laisse le scheduler exécuter le pipeline toutes les heures (`0 * * * *`).
-
----
-
-## 📦 Format Parquet (vs CSV)
-
-Pour `data/filtered/visitors_daily_metrics.parquet`, le pipeline utilise **Apache Parquet** plutôt qu'un CSV :
-
-- **Stockage orienté colonnes** : les valeurs sont regroupées par colonne (et non ligne par ligne), ce qui compresse mieux les colonnes répétitives (`CAP-VIS-01`, `MAG-PARIS-01`, `Visiteurs`) et permet de ne relire que les colonnes utiles.
-- **Typage conservé** : les types (`DATE`, numériques, `NULL`) restent natifs dans le schéma, sans re-deviner le format à chaque lecture.
-- **Lecture analytique** : les métadonnées (min/max/nulls par bloc) aident des moteurs comme DuckDB à ignorer des blocs non pertinents.
-- **Compromis** : fichier binaire (non lisible directement dans un éditeur texte) et peu adapté aux modifications ligne par ligne ; l'export peut passer par DuckDB (`COPY ... (FORMAT PARQUET)`) sans dépendre de `pyarrow` côté Pandas.
+1. Ensure the `dags/` directory is referenced in your `AIRFLOW_HOME` (or symlinked inside `~/airflow/dags/`).
+2. Enable the **`visitors_daily_metrics_pipeline`** DAG in the Airflow web UI.
+3. Trigger a manual run or let the scheduler run the pipeline every hour (`0 * * * *`).
 
 ---
 
-## 🏗️ Architecture & Note de production
+## 📦 Parquet Format (vs. CSV)
 
-Cette configuration locale exécute `src.fetch_visitors` et `src.read_raw_visitors` directement sur la machine via `BashOperator` afin de pouvoir lancer le pipeline *end-to-end* sans infrastructure cloud externe.
+For `data/filtered/visitors_daily_metrics.parquet`, the pipeline uses **Apache Parquet** instead of CSV:
 
-En environnement de production, Airflow **ne doit pas exécuter les tâches d'extraction ou de transformation localement** sur le host du scheduler ou du worker. Airflow agit strictement comme un orchestrateur qui déclenche et supervise du calcul et du stockage distants :
-
-- **Extraction (`extract_visitors`)** : déclenche un job/service dédié (ex. tâche ECS/Fargate, Kubernetes Job, Cloud Run ou worker serverless) qui interroge l'API source et écrit les données brutes dans un stockage objet (ex. Amazon S3 `s3://<bucket>/raw/visitors/...`).
-- **Transformation (`transform_visitors`)** : lance un moteur de calcul séparé (ex. dbt, Spark/EMR, DuckDB sur workers éphémères ou job batch conteneurisé) qui lit les données brutes/staging depuis S3 et publie les jeux de données curés vers S3 (`s3://<bucket>/curated/...`) ou un data warehouse.
-- **État & isolation** : les métadonnées résident dans une base managée (ex. PostgreSQL), les logs sont envoyés vers S3/CloudWatch, et les DAGs/dépendances sont versionnés et déployés via CI/CD sans dépendre d'un `PYTHONPATH` local.
+- **Columnar storage**: values are grouped by column rather than by row, compressing repetitive fields (`CAP-VIS-01`, `MAG-PARIS-01`, `Visiteurs`) better and enabling column pruning.
+- **Preserved types**: native schema types (`DATE`, numeric, `NULL`) avoid re-inferring formats on every read.
+- **Analytical reads**: row-group metadata (min/max/null counts) lets engines like DuckDB skip irrelevant blocks.
+- **Trade-offs**: binary format (not human-readable in a text editor) and less suited for row-by-row edits; exports can also use DuckDB (`COPY ... (FORMAT PARQUET)`) without requiring `pyarrow` on the Pandas side.
 
 ---
 
-## 🐛 Dépannage rapide
+## 🏗️ Architecture & Production Note
 
-| Symptôme | Cause probable | Solution |
+This local setup executes `src.fetch_visitors` and `src.read_raw_visitors` directly on the machine via `BashOperator` so the pipeline can run end-to-end without external cloud infrastructure.
+
+In a production environment, Airflow **should not execute extraction or transformation workloads locally** on the scheduler or worker host. Airflow should act strictly as an orchestrator that triggers and monitors remote compute and storage:
+
+- **Extraction (`extract_visitors`)**: triggers a dedicated job/service (e.g., ECS/Fargate task, Kubernetes Job, Cloud Run, or serverless worker) that queries the upstream API and writes raw payloads to object storage (e.g., Amazon S3 `s3://<bucket>/raw/visitors/...`).
+- **Transformation (`transform_visitors`)**: dispatches a separate compute engine (e.g., dbt, Spark/EMR, DuckDB on ephemeral workers, or a containerized batch job) reading raw/staging data from S3 and publishing curated datasets to S3 (`s3://<bucket>/curated/...`) or a data warehouse.
+- **State & isolation**: metadata lives in a managed database (e.g., PostgreSQL), logs are shipped to S3/CloudWatch, and DAGs/dependencies are versioned and deployed via CI/CD without relying on local `PYTHONPATH`.
+
+---
+
+## 🐛 Quick Troubleshooting
+
+| Symptom | Likely Cause | Fix |
 | --- | --- | --- |
-| `ModuleNotFoundError: No module named 'pandas'` | Paquets installés dans un autre Python que celui du worker Airflow | Lance `<PYTHON_BIN> -m pip install -r requirements.txt` |
-| `extract_visitors` échoue avec `exit code 1` | Argument date manquant ou format invalide (`--date` passé au lieu de `YYYY-MM-DD`) | Vérifie que le DAG passe `{{ ds }}` en argument positionnel |
-| `No CSV files found in data/raw/` | Dossier `data/raw/` vide ou mauvais répertoire courant (`cwd`) | Lance d'abord `extract_visitors` et vérifie `PROJECT_ROOT` dans le DAG |
+| `ModuleNotFoundError: No module named 'pandas'` | Packages installed in a different Python than the Airflow worker | Run `<PYTHON_BIN> -m pip install -r requirements.txt` |
+| `extract_visitors` fails with `exit code 1` | Missing or invalid date argument (`--date` passed instead of `YYYY-MM-DD`) | Verify the DAG passes `{{ ds }}` as a positional argument |
+| `No CSV files found in data/raw/` | Empty `data/raw/` directory or wrong working directory (`cwd`) | Run `extract_visitors` first and verify `PROJECT_ROOT` in the DAG |
 
-Pour consulter le traceback exact d'une tâche dans Airflow :
-- **UI Airflow** : DAG → run rouge → tâche → onglet **Logs** (lis les lignes *juste au-dessus* de `ERROR - Task failed with exception`).
+To inspect the exact traceback for a task in Airflow:
+- **Airflow UI**: DAG → failed run → task → **Logs** tab (read the lines *immediately above* `ERROR - Task failed with exception`).
 
 ---
 
-## 🔒 Bonnes pratiques Git
+## 🔒 Git Best Practices
 
-Les données générées et l'environnement virtuel ne doivent **pas** être versionnés. Vérifie que ton `.gitignore` contient :
+Generated data and virtual environments should **not** be versioned. Verify that your `.gitignore` includes:
 
 ```gitignore
 data/raw/
@@ -172,3 +172,21 @@ data/filtered/
 .venv/
 __pycache__/
 ```
+
+---
+
+## 🚀 Future Improvements (With More Time)
+
+This roadmap outlines how the **Visitors Daily Metrics** pipeline could evolve beyond the local MVP to emphasize production readiness, reliability, and business value:
+
+- **Cloud Storage & Lakehouse**: migrate `data/raw/` and `data/filtered/` to object storage (e.g., Amazon S3 `s3://<bucket>/raw/visitors/` and `s3://<bucket>/curated/`), partitioned by `year=/month=/`, with a table catalog (AWS Glue / Iceberg) to avoid full scans.
+- **Remote Compute & Decoupled Orchestration**: move `src/fetch_visitors.py` and `src/read_raw_visitors.py` off the local host onto a dedicated EC2 instance, container (ECS/Fargate, Kubernetes Job), or ephemeral worker triggered by Airflow, keeping Airflow strictly as an orchestrator.
+- **One-Year Historical Backfill**: add windowed backfill support (`start_date` / `end_date`, bounded `catchup`, rate limiting, and exponential retries on the API) to ingest 365 days of history without overloading the source or breaking idempotency.
+- **Low-Threshold Sensor Alerting**: run a post-upsert check on daily metrics and send email notifications (via SES/SMTP or Airflow callbacks) whenever a sensor drops below a configured threshold (global or store-calibrated).
+- **Cross-Sensor Spatial Anomaly Detection**: compare each sensor's `pct_change` against the median or dispersion of peer sensors at the **same location and on the same date** (z-score / MAD) to isolate hardware faults or stuck gates from store-wide traffic drops.
+- **Additional Dashboards & Visualizations**: connect a BI tool (Metabase, Superset, Power BI) or lightweight app to the Parquet/warehouse layer to add:
+  - a day-of-week × hour/store heatmap,
+  - variance tracking vs. `avg_daily_traffic_4d`,
+  - a sensor health view (completeness rates, ingestion lag, recent anomalies).
+- **Data Quality, Observability & CI/CD**: add schema/contract checks (DuckDB assertions, Great Expectations, or Pandera), freshness monitoring (`max(date)`), Prometheus/OpenLineage metrics, and a GitHub Actions pipeline (linting, unit tests, DAG validation).
+- **Security & Governance**: store secrets in a dedicated vault (AWS Secrets Manager / Vault), encrypt buckets at rest (KMS), mask/anonymize any sensitive identifiers, and version Parquet schema changes.
